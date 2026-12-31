@@ -79,6 +79,31 @@ async function draw(page: Page, strokes: number[][][], xOffset: number, yOffset:
   await touchSession?.detach();
 }
 
+test('dragging extends the ink without retracing earlier segments', async ({ page }) => {
+  await page.goto('/?demo');
+  const canvas = page.getByLabel('Draw an object');
+  await expect(canvas).toHaveAttribute('data-disabled', 'false');
+  await page.mouse.move(120, 280);
+  await page.mouse.down();
+  const count = await canvas.evaluateHandle((element: HTMLCanvasElement) => {
+    const context = element.getContext('2d')!;
+    const lineTo = context.lineTo.bind(context);
+    let segments = 0;
+    context.lineTo = (x, y) => { segments++; lineTo(x, y); };
+    return () => segments;
+  });
+  const steps = 32;
+  await page.mouse.move(440, 280, { steps });
+  const opacity = () => canvas.evaluate((element: HTMLCanvasElement) => {
+    const scale = element.width / element.clientWidth;
+    return element.getContext('2d')!.getImageData(280 * scale, 280 * scale, 1, 1).data[3];
+  });
+  expect(await opacity()).toBe(255);
+  expect(await count.evaluate(read => read())).toBeLessThanOrEqual(steps);
+  await page.mouse.up();
+  expect(await opacity()).toBe(255);
+});
+
 for (const viewport of [{ width: 1280, height: 720 }, { width: 390, height: 844 }]) {
   test('draws white ink to the viewport edges at width ' + viewport.width, async ({ page }) => {
     await page.setViewportSize(viewport);

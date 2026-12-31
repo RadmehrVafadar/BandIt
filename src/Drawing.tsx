@@ -21,6 +21,18 @@ function illustrationUrl(suggestion: Suggestion) {
   return import.meta.env.BASE_URL + drawingFile(suggestion.name);
 }
 
+function drawStroke(context: CanvasRenderingContext2D, stroke: Stroke, from = 0) {
+  const { width, height } = context.canvas;
+  const first = stroke[from];
+  context.beginPath();
+  context.moveTo(first.x * width, first.y * height);
+  for (let i = from + 1; i < stroke.length; i++) {
+    context.lineTo(stroke[i].x * width, stroke[i].y * height);
+  }
+  if (stroke.length === 1) context.lineTo(first.x * width + 0.01, first.y * height);
+  context.stroke();
+}
+
 export function Drawing({ children, playback, disabled, empty, full, loadingSound, onChoose }: Props) {
   const canvas = useRef<HTMLCanvasElement>(null);
   const strokes = useRef<Stroke[]>([]);
@@ -83,14 +95,7 @@ export function Drawing({ children, playback, disabled, empty, full, loadingSoun
     context.lineCap = 'round';
     context.lineJoin = 'round';
     context.strokeStyle = '#fff';
-    for (const stroke of strokes.current) {
-      context.beginPath();
-      const first = stroke[0];
-      context.moveTo(first.x * width, first.y * height);
-      for (const point of stroke.slice(1)) context.lineTo(point.x * width, point.y * height);
-      if (stroke.length === 1) context.lineTo(first.x * width + 0.01, first.y * height);
-      context.stroke();
-    }
+    for (const stroke of strokes.current) drawStroke(context, stroke);
   }
 
   useEffect(() => {
@@ -135,6 +140,7 @@ export function Drawing({ children, playback, disabled, empty, full, loadingSoun
   function move(event: PointerEvent<HTMLCanvasElement>) {
     if (activePointer.current !== event.pointerId) return;
     const stroke = strokes.current.at(-1)!;
+    const from = stroke.length - 1;
     const rect = event.currentTarget.getBoundingClientRect();
     const events = event.nativeEvent.getCoalescedEvents?.();
     for (const sample of events?.length ? events : [event]) {
@@ -142,7 +148,9 @@ export function Drawing({ children, playback, disabled, empty, full, loadingSoun
       const last = stroke.at(-1)!;
       if (Math.hypot((next.x - last.x) * rect.width, (next.y - last.y) * rect.height) >= 1) stroke.push(next);
     }
-    paint();
+    if (stroke.length === from + 1) return;
+    const context = event.currentTarget.getContext('2d');
+    if (context) drawStroke(context, stroke, from);
   }
 
   function finish(event: PointerEvent<HTMLCanvasElement>) {
@@ -150,6 +158,8 @@ export function Drawing({ children, playback, disabled, empty, full, loadingSoun
     if (event.type === 'pointerup') move(event);
     activePointer.current = undefined;
     setDrawing(false);
+    // Repaint each path as a whole so overlapping segment caps leave no seams.
+    paint();
     updateSuggestions();
   }
 
