@@ -12,6 +12,8 @@ A camera can also capture objects outside the drawing model's vocabulary.
 ### Sketches
 
 The canvas records strokes relative to its size and converts them into a 28-by-28 grayscale image.
+While drawing, the canvas adds only the new points from each pointer event.
+Releasing the pointer repaints the complete strokes with continuous joins before recognition.
 A browser worker runs DoodleNet on that image and returns up to eight ranked labels.
 The drawing stays on the device.
 
